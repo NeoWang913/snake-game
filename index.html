@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>贪吃蛇 · 手机版</title>
+
+<style>
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    background: #111;
+    color: #fff;
+    font-family: Arial, sans-serif;
+    text-align: center;
+    user-select: none;
+}
+
+h1 {
+    padding: 10px 0;
+    font-size: 20px;
+}
+
+canvas {
+    display: block;
+    margin: 0 auto;
+    background: #000;
+    touch-action: none;
+}
+
+/* 虚拟方向键 */
+.controls {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: grid;
+    grid-template-columns: 60px 60px 60px;
+    grid-template-rows: 60px 60px;
+    gap: 8px;
+}
+
+.btn {
+    background: #333;
+    border-radius: 12px;
+    font-size: 22px;
+    line-height: 60px;
+    color: #fff;
+}
+
+.btn:active {
+    background: #666;
+}
+</style>
+</head>
+
+<body>
+
+<h1>🐍 贪吃蛇</h1>
+<canvas id="game"></canvas>
+
+<div class="controls">
+    <div></div>
+    <div class="btn" data-dir="up">↑</div>
+    <div></div>
+    <div class="btn" data-dir="left">←</div>
+    <div class="btn" data-dir="down">↓</div>
+    <div class="btn" data-dir="right">→</div>
+</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let gridSize = 20;
+let tileCountX, tileCountY;
+
+let snake, direction, food, score;
+let speed, timer;
+
+/* ---------- 全屏自适应 ---------- */
+function resize() {
+    const size = Math.min(window.innerWidth, window.innerHeight - 160);
+    canvas.width = size;
+    canvas.height = size;
+    tileCountX = Math.floor(canvas.width / gridSize);
+    tileCountY = Math.floor(canvas.height / gridSize);
+}
+window.addEventListener("resize", resize);
+
+/* ---------- 初始化 ---------- */
+function init() {
+    resize();
+    snake = [
+        { x: 5, y: 5 },
+        { x: 4, y: 5 },
+        { x: 3, y: 5 }
+    ];
+    direction = { x: 1, y: 0 };
+    food = randomFood();
+    score = 0;
+    speed = 140;
+
+    clearInterval(timer);
+    timer = setInterval(gameLoop, speed);
+}
+
+/* ---------- 游戏逻辑 ---------- */
+function randomFood() {
+    return {
+        x: Math.floor(Math.random() * tileCountX),
+        y: Math.floor(Math.random() * tileCountY)
+    };
+}
+
+function gameLoop() {
+    update();
+    draw();
+}
+
+function update() {
+    const head = {
+        x: snake[0].x + direction.x,
+        y: snake[0].y + direction.y
+    };
+
+    if (
+        head.x < 0 || head.y < 0 ||
+        head.x >= tileCountX || head.y >= tileCountY ||
+        snake.some(p => p.x === head.x && p.y === head.y)
+    ) {
+        gameOver();
+        return;
+    }
+
+    snake.unshift(head);
+
+    if (head.x === food.x && head.y === food.y) {
+        score++;
+        food = randomFood();
+
+        // 自动加速
+        if (speed > 60) {
+            speed -= 5;
+            clearInterval(timer);
+            timer = setInterval(gameLoop, speed);
+        }
+    } else {
+        snake.pop();
+    }
+}
+
+function draw() {
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = "red";
+    ctx.fillRect(
+        food.x * gridSize,
+        food.y * gridSize,
+        gridSize,
+        gridSize
+    );
+
+    ctx.fillStyle = "lime";
+    snake.forEach(p => {
+        ctx.fillRect(
+            p.x * gridSize,
+            p.y * gridSize,
+            gridSize - 1,
+            gridSize - 1
+        );
+    });
+
+    ctx.fillStyle = "#fff";
+    ctx.font = "16px Arial";
+    ctx.fillText("得分：" + score, 10, 20);
+}
+
+function gameOver() {
+    clearInterval(timer);
+    setTimeout(() => {
+        if (confirm("游戏结束！得分：" + score + "\n再来一局？")) {
+            init();
+        }
+    }, 100);
+}
+
+/* ---------- 方向控制 ---------- */
+function setDirection(dir) {
+    if (dir === "up" && direction.y === 0) direction = { x: 0, y: -1 };
+    if (dir === "down" && direction.y === 0) direction = { x: 0, y: 1 };
+    if (dir === "left" && direction.x === 0) direction = { x: -1, y: 0 };
+    if (dir === "right" && direction.x === 0) direction = { x: 1, y: 0 };
+}
+
+// 虚拟按键
+document.querySelectorAll(".btn").forEach(btn => {
+    btn.addEventListener("touchstart", () => setDirection(btn.dataset.dir));
+});
+
+// 键盘（电脑）
+document.addEventListener("keydown", e => {
+    const map = {
+        ArrowUp: "up",
+        ArrowDown: "down",
+        ArrowLeft: "left",
+        ArrowRight: "right"
+    };
+    if (map[e.key]) setDirection(map[e.key]);
+});
+
+init();
+</script>
+
+</body>
+</html>
