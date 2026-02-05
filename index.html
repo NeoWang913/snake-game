@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-<title>贪吃蛇 · 手机版</title>
+<title>贪吃蛇 · 网页版</title>
 
 <style>
 * {
@@ -18,18 +18,104 @@ body {
     font-family: Arial, sans-serif;
     text-align: center;
     user-select: none;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
 }
 
 h1 {
-    padding: 10px 0;
-    font-size: 20px;
+    padding: 12px 0 6px;
+    font-size: 22px;
+    letter-spacing: 1px;
 }
 
 canvas {
     display: block;
-    margin: 0 auto;
+    margin: 8px auto 0;
     background: #000;
     touch-action: none;
+    border: 2px solid #2a2a2a;
+    border-radius: 12px;
+}
+
+.hud {
+    width: min(90vw, 520px);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 8px;
+    font-size: 14px;
+    color: #ddd;
+}
+
+.status {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+}
+
+.badge {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #1d1d1d;
+    border: 1px solid #2f2f2f;
+}
+
+.action-btn {
+    border: none;
+    background: #2c8cff;
+    color: #fff;
+    padding: 6px 14px;
+    border-radius: 8px;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.action-btn:active {
+    background: #1f6fd1;
+}
+
+.overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.7);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 20px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+}
+
+.overlay.show {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.overlay-card {
+    background: #1a1a1a;
+    border: 1px solid #333;
+    border-radius: 16px;
+    padding: 20px 24px;
+    max-width: 320px;
+}
+
+.overlay-card h2 {
+    font-size: 20px;
+    margin-bottom: 8px;
+}
+
+.overlay-card p {
+    font-size: 14px;
+    color: #ccc;
+    margin-bottom: 16px;
+}
+
+.overlay-card button {
+    width: 100%;
 }
 
 /* 虚拟方向键 */
@@ -55,12 +141,26 @@ canvas {
 .btn:active {
     background: #666;
 }
+
+@media (min-width: 768px) {
+    .controls {
+        bottom: 30px;
+        gap: 10px;
+    }
+}
 </style>
 </head>
 
 <body>
 
 <h1>🐍 贪吃蛇</h1>
+<div class="hud">
+    <div class="status">
+        <div class="badge">得分：<span id="score">0</span></div>
+        <div class="badge">最高分：<span id="best-score">0</span></div>
+    </div>
+    <button class="action-btn" id="toggle-btn">暂停</button>
+</div>
 <canvas id="game"></canvas>
 
 <div class="controls">
@@ -72,15 +172,30 @@ canvas {
     <div class="btn" data-dir="right">→</div>
 </div>
 
+<div class="overlay show" id="overlay">
+    <div class="overlay-card">
+        <h2>准备开始</h2>
+        <p>方向键/虚拟按键控制，吃到红色方块加分，撞墙或撞到自己就会失败。</p>
+        <button class="action-btn" id="start-btn">开始游戏</button>
+    </div>
+</div>
+
 <script>
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
+const scoreEl = document.getElementById("score");
+const bestScoreEl = document.getElementById("best-score");
+const overlay = document.getElementById("overlay");
+const startBtn = document.getElementById("start-btn");
+const toggleBtn = document.getElementById("toggle-btn");
 
 let gridSize = 20;
 let tileCountX, tileCountY;
 
 let snake, direction, food, score;
 let speed, timer;
+let isPaused = false;
+let bestScore = 0;
 
 /* ---------- 全屏自适应 ---------- */
 function resize() {
@@ -104,6 +219,9 @@ function init() {
     food = randomFood();
     score = 0;
     speed = 140;
+    isPaused = false;
+    updateScore();
+    toggleBtn.textContent = "暂停";
 
     clearInterval(timer);
     timer = setInterval(gameLoop, speed);
@@ -111,13 +229,21 @@ function init() {
 
 /* ---------- 游戏逻辑 ---------- */
 function randomFood() {
-    return {
-        x: Math.floor(Math.random() * tileCountX),
-        y: Math.floor(Math.random() * tileCountY)
-    };
+    let position;
+    do {
+        position = {
+            x: Math.floor(Math.random() * tileCountX),
+            y: Math.floor(Math.random() * tileCountY)
+        };
+    } while (snake.some(p => p.x === position.x && p.y === position.y));
+    return position;
 }
 
 function gameLoop() {
+    if (isPaused) {
+        draw();
+        return;
+    }
     update();
     draw();
 }
@@ -141,6 +267,7 @@ function update() {
 
     if (head.x === food.x && head.y === food.y) {
         score++;
+        updateScore();
         food = randomFood();
 
         // 自动加速
@@ -178,16 +305,30 @@ function draw() {
 
     ctx.fillStyle = "#fff";
     ctx.font = "16px Arial";
-    ctx.fillText("得分：" + score, 10, 20);
+    ctx.fillText("速度：" + Math.round(1000 / speed) + "格/秒", 10, 20);
+    if (isPaused) {
+        ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#fff";
+        ctx.font = "20px Arial";
+        ctx.fillText("已暂停", canvas.width / 2 - 30, canvas.height / 2);
+    }
 }
 
 function gameOver() {
     clearInterval(timer);
+    bestScore = Math.max(bestScore, score);
+    bestScoreEl.textContent = bestScore;
     setTimeout(() => {
-        if (confirm("游戏结束！得分：" + score + "\n再来一局？")) {
-            init();
-        }
+        overlay.classList.add("show");
+        overlay.querySelector("h2").textContent = "游戏结束";
+        overlay.querySelector("p").textContent = "得分：" + score + "。点击开始游戏再来一局！";
     }, 100);
+}
+
+function updateScore() {
+    scoreEl.textContent = score;
+    bestScoreEl.textContent = bestScore;
 }
 
 /* ---------- 方向控制 ---------- */
@@ -212,9 +353,26 @@ document.addEventListener("keydown", e => {
         ArrowRight: "right"
     };
     if (map[e.key]) setDirection(map[e.key]);
+    if (e.key === " ") togglePause();
 });
 
-init();
+function togglePause() {
+    isPaused = !isPaused;
+    toggleBtn.textContent = isPaused ? "继续" : "暂停";
+}
+
+toggleBtn.addEventListener("click", togglePause);
+startBtn.addEventListener("click", () => {
+    overlay.classList.remove("show");
+    init();
+});
+
+overlay.addEventListener("click", e => {
+    if (e.target === overlay) {
+        overlay.classList.remove("show");
+        init();
+    }
+});
 </script>
 
 </body>
